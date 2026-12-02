@@ -28,30 +28,19 @@ def load_data():
     data = fakta.merge(waktu, on="ID Waktu", validate="many_to_one")
     data = data.merge(produk, on="ID Produk", validate="many_to_one")
     data = data.merge(cabang, on="ID Cabang", validate="many_to_one")
-
-#Menyesuaikan nama kolom kategori
-    if "Nama_Kategori" not in data.columns and "Nama Kategori" in data.columns:
-        data = data.rename(columns={"Nama Kategori": "Nama_Kategori"})
-
     return data
 
 data = load_data()
 
-#Memeriksa nama kolom kategori
-if "Nama_Kategori" not in data.columns:
-    st.error("Kolom Nama_Kategori tidak ditemukan. Periksa nama kolom pada sheet Dimensi Produk.")
-    st.write("Kolom tersedia:",data.columns.tolist())
-    st.stop()
-
 #Membuat Filter Dashboard
 col1, col2 = st.columns(2)
 pilih_cabang = col1.selectbox("Pilih Cabang", ["Semua"] + sorted(data["Nama_Cabang"].dropna().unique().tolist()))
-pilih_kategori = col2.selectbox("Pilih Kategori", ["Semua"] + sorted(data["Nama_Kategori"].dropna().unique().tolist()))
+pilih_kategori = col2.selectbox("Pilih Kategori", ["Semua"] + sorted(data["Kategori"].dropna().unique().tolist()))
 
 df = data.copy()
 
 if pilih_cabang != "Semua":df = df[df["Nama_Cabang"] == pilih_cabang]
-if pilih_kategori != "Semua":df = df[df["Nama_Kategori"] == pilih_kategori]
+if pilih_kategori != "Semua":df = df[df["Kategori"] == pilih_kategori]
 
 #Fungsi format angka Indonesia
 def format_angka(angka):
