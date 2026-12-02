@@ -1,3 +1,4 @@
+
 #import library
 import streamlit as st
 import pandas as pd
@@ -11,47 +12,67 @@ st.caption("Sales Performance Analysis | Januari-Juni 2026")
 
 #Membaca data excel
 file = Path(__file__).parent / "13. Data Penjualan (Latihan).xlsx"
+
 @st.cache_data
 def load_data():
     waktu = pd.read_excel(file, sheet_name="Dimensi Waktu")
     produk = pd.read_excel(file, sheet_name="Dimensi Produk")
     cabang = pd.read_excel(file, sheet_name="Dimensi Cabang")
     fakta = pd.read_excel(file, sheet_name="Fakta Penjualan")
-  
+
+#Membersihkan nama kolom
+    for tabel in [waktu, produk, cabang, fakta]:
+        tabel.columns = tabel.columns.str.strip()
+
 #Menggabungkan Tabel
     data = fakta.merge(waktu, on="ID Waktu", validate="many_to_one")
     data = data.merge(produk, on="ID Produk", validate="many_to_one")
     data = data.merge(cabang, on="ID Cabang", validate="many_to_one")
+
+#Menyesuaikan nama kolom kategori
+    if "Nama_Kategori" not in data.columns and "Nama Kategori" in data.columns:
+        data = data.rename(columns={"Nama Kategori": "Nama_Kategori"})
+
     return data
+
 data = load_data()
+
+#Memeriksa nama kolom kategori
+if "Nama_Kategori" not in data.columns:
+    st.error("Kolom Nama_Kategori tidak ditemukan. Periksa nama kolom pada sheet Dimensi Produk.")
+    st.write("Kolom tersedia:",data.columns.tolist())
+    st.stop()
 
 #Membuat Filter Dashboard
 col1, col2 = st.columns(2)
-pilih_cabang = col1.selectbox("Pilih Cabang", ["Semua"] + sorted(data["Nama_Cabang"].unique().tolist()))
-pilih_kategori = col2.selectbox("Pilih Kategori", ["Semua"] + sorted(data["Nama_Kategori"].unique().tolist()))
-df = data.copy
+pilih_cabang = col1.selectbox("Pilih Cabang", ["Semua"] + sorted(data["Nama_Cabang"].dropna().unique().tolist()))
+pilih_kategori = col2.selectbox("Pilih Kategori", ["Semua"] + sorted(data["Nama_Kategori"].dropna().unique().tolist()))
+
+df = data.copy()
+
 if pilih_cabang != "Semua":df = df[df["Nama_Cabang"] == pilih_cabang]
 if pilih_kategori != "Semua":df = df[df["Nama_Kategori"] == pilih_kategori]
 
 #Fungsi format angka Indonesia
 def format_angka(angka):
     return f"{angka:,.0f}".replace(",", ".")
-  
+
 #Membuat KPI/Scorecard
 total_penjualan = df["Total Penjualan"].sum()
-total_init = df["Jumlah Terjual"].sum()
+total_unit = df["Jumlah Terjual"].sum()
+
 col1, col2 = st.columns(2)
 col1.metric("Total Penjualan","Rp" + format_angka(total_penjualan),border=True)
 col2.metric("Jumlah Produk Terjual", format_angka(total_unit) + " unit",border=True)
 
-#Agegrasi Penjualan dalam Bulan
-bulanan = df.grouby("Bulan", as_index=False)["Total Penjualan"].sum()
+#Agregasi Penjualan dalam Bulan
+bulanan = df.groupby("Bulan", as_index=False)["Total Penjualan"].sum()
 bulanan = bulanan.sort_values("Bulan")
-bulanan["Bulan"] = bulanan["Bulan"].str.split("-").str[-1]
+bulanan["Bulan"] = bulanan["Bulan"].astype(str).str.split("-").str[-1]
 bulanan["Penjualan (Juta)"] = (bulanan["Total Penjualan"] / 1000000)
 
 #Agregasi Penjualan Produk
-per_produk = df.grouby("Nama Produk", as_index=False)["Total Penjualan"].sum()
+per_produk = df.groupby("Nama Produk", as_index=False)["Total Penjualan"].sum()
 per_produk["Penjualan (Juta)"] = (per_produk["Total Penjualan"] / 1000000)
 
 #Membuat Grafik
@@ -62,11 +83,11 @@ with col1:
     st.subheader("Tren Penjualan Bulanan")
     st.caption("Dalam juta rupiah")
     fig1 = px.line(bulanan, x="Bulan",y="Penjualan (Juta)",markers=True,text="Penjualan (Juta)")
-    fig1.update_traces(line_color="4389cc",fill="tozeroy",fillcolor="rgba(67,137,204,0.12)",texttemplate="%{text:.1f}",textposition="top center",cliponaxis=False)
+    fig1.update_traces(line_color="#4389cc",fill="tozeroy",fillcolor="rgba(67,137,204,0.12)",texttemplate="%{text:.1f}",textposition="top center",cliponaxis=False)
     fig1.update_layout(height=350,xaxis_title=None,yaxis_title=None,margin=dict(l=10,r=15,t=30,b=15),yaxis_rangemode="tozero")
     st.plotly_chart(fig1, width="stretch")
 
-# Grafik 2: Bar Chart
+#Grafik 2: Bar Chart
 with col2:
     st.subheader("Penjualan per Produk")
     st.caption("Dalam juta rupiah")
@@ -75,12 +96,10 @@ with col2:
     fig2.update_layout(height=350,xaxis_title=None,yaxis_title=None,margin=dict(l=10,r=15,t=30,b=15),yaxis_rangemode="tozero")
     st.plotly_chart(fig2, width="stretch")
 
-# Membuat Tabel
+#Membuat Tabel
 st.subheader("Detail Penjualan")
 detail = df[["Bulan","Nama Produk","Nama_Cabang","Jumlah Terjual","Total Penjualan"]].copy()
-detail["Bulan"] = detail["Bulan"].str.split("-").str[-1]
+detail["Bulan"] = detail["Bulan"].astype(str).str.split("-").str[-1]
 detail.columns = ["Bulan","Produk","Cabang","Unit","Penjualan (Rp)"]
 detail["Penjualan (Rp)"] = (detail["Penjualan (Rp)"].map(format_angka))
 st.dataframe(detail,hide_index=True,width="stretch")
-  
-  
